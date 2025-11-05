@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>PV Curve Generator</title>
+
+<!-- Fonts & Chart.js -->
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Comfortaa:wght@300;400;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+
+<style>
+:root {
+  --bg1:#faf7ff;
+  --bg2:#f0eefb;
+  --card:#ffffff;
+  --accent:#7c5cff;
+  --radius:14px;
+  --shadow:0 8px 24px rgba(32,32,60,0.08);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;}
+body{
+  font-family:'Comfortaa','Inter',system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial;
+  background:linear-gradient(180deg,var(--bg1) 0%, var(--bg2) 100%);
+  color:#222;
+  display:flex;align-items:center;justify-content:center;padding:28px;
+}
+.app{
+  width:1000px;max-width:100%;
+  display:grid;grid-template-columns:340px 1fr;gap:30px;align-items:start;
+}
+.panel{
+  background:var(--card);border-radius:var(--radius);padding:26px 22px;
+  box-shadow:var(--shadow);border:1px solid rgba(24,22,50,0.04);
+}
+.brand{text-align:center;margin-bottom:16px}
+.logo{width:56px;height:56px;border-radius:14px;margin:0 auto 8px;
+  background:linear-gradient(135deg,var(--accent),#b19bff);
+  display:flex;align-items:center;justify-content:center;color:white;font-weight:700;font-size:1.3rem}
+h1{text-align:center;font-size:1.2rem;color:var(--accent)}
+label{display:block;margin-top:14px;font-weight:600;color:#333;font-size:0.9rem;text-align:left}
+input[type=number]{
+  width:100%;padding:10px 12px;margin-top:6px;border-radius:10px;
+  border:1px solid rgba(34,34,50,0.06);
+  background:linear-gradient(180deg,#fff,#fbfbff);outline:none;
+  text-align:center;font-size:0.9rem;
+}
+.row{display:flex;gap:12px;margin-top:4px}
+.small{flex:1}
+.actions{display:flex;justify-content:center;margin-top:22px}
+button{border:0;padding:10px 24px;border-radius:10px;cursor:pointer;font-weight:700;font-size:0.9rem}
+.btn-primary{background:linear-gradient(90deg,var(--accent),#9b7bff);color:white}
+.right{display:flex;flex-direction:column;gap:24px}
+.card{background:var(--card);border-radius:var(--radius);padding:18px 22px;
+  box-shadow:var(--shadow);border:1px solid rgba(24,22,50,0.04)}
+.title{font-weight:700;color:#222;margin-bottom:10px;text-align:center;font-size:1rem}
+canvas{width:100% !important;height:340px !important;border-radius:12px}
+@media (max-width:980px){.app{grid-template-columns:1fr;}}
+</style>
+</head>
+<body>
+
+<div class="app">
+  <aside class="panel">
+    <div class="brand">
+      <div class="logo">S</div>
+      <h1>PV Curve Generator</h1>
+    </div>
+
+    <label>Open-circuit Voltage (Voc) — Volts</label>
+    <input id="voc" type="number" value="22.5" step="0.1">
+
+    <label>Short-circuit Current (Isc) — Amperes</label>
+    <input id="isc" type="number" value="3.5" step="0.01">
+
+    <div class="row">
+      <div class="small">
+        <label>Vmpp (V)</label>
+        <input id="vmpp" type="number" value="18.2" step="0.1">
+      </div>
+      <div class="small">
+        <label>Impp (A)</label>
+        <input id="impp" type="number" value="3.3" step="0.01">
+      </div>
+    </div>
+
+    <label>Fill Factor (FF)</label>
+    <input id="ff" type="number" value="0.78" step="0.01">
+
+    <label>Irradiance (W/m²)</label>
+    <input id="irr" type="number" value="1000">
+
+    <label>Temperature (°C)</label>
+    <input id="temp" type="number" value="25">
+
+    <div class="actions">
+      <button class="btn-primary" id="simulate">Generate</button>
+    </div>
+  </aside>
+
+  <main class="right">
+    <section class="card">
+      <div class="title">I–V Curve</div>
+      <canvas id="iv"></canvas>
+    </section>
+
+    <section class="card">
+      <div class="title">P–V Curve</div>
+      <canvas id="pv"></canvas>
+    </section>
+  </main>
+</div>
+
+<script>
+const ctxIV=document.getElementById('iv').getContext('2d');
+const ctxPV=document.getElementById('pv').getContext('2d');
+let ivChart,pvChart;
+
+function generateData({Voc,Isc,Vmpp,Impp}){
+  const n=160,V=[],I=[],P=[];
+  for(let i=0;i<=n;i++){
+    const v=(Voc/n)*i;
+    let current;
+    if(v<=Vmpp){
+      current=Isc-(Isc-Impp)*(v/Vmpp);
+    }else{
+      const frac=(v-Vmpp)/Math.max(0.0001,(Voc-Vmpp));
+      current=Math.max(0,Impp*Math.pow(1-frac,1.5));
+    }
+    V.push(v.toFixed(2));
+    I.push(+current.toFixed(4));
+    P.push(+(v*current).toFixed(4));
+  }
+  return {V,I,P};
+}
+
+function draw(){
+  const Voc=parseFloat(document.getElementById('voc').value);
+  const Isc=parseFloat(document.getElementById('isc').value);
+  const Vmpp=parseFloat(document.getElementById('vmpp').value);
+  const Impp=parseFloat(document.getElementById('impp').value);
+  const data=generateData({Voc,Isc,Vmpp,Impp});
+  if(ivChart) ivChart.destroy();
+  if(pvChart) pvChart.destroy();
+
+  ivChart=new Chart(ctxIV,{
+    type:'line',
+    data:{labels:data.V,datasets:[{data:data.I,tension:0.28,pointRadius:0,borderWidth:3,borderColor:'rgba(124,92,255,0.95)',fill:true,backgroundColor:'rgba(124,92,255,0.08)'}]},
+    options:{scales:{x:{title:{display:true,text:'Voltage (V)'}},y:{title:{display:true,text:'Current (A)'}}},plugins:{legend:{display:false}}}
+  });
+
+  pvChart=new Chart(ctxPV,{
+    type:'line',
+    data:{labels:data.V,datasets:[{data:data.P,tension:0.28,pointRadius:0,borderWidth:3,borderColor:'rgba(255,140,86,0.95)',fill:true,backgroundColor:'rgba(255,140,86,0.06)'}]},
+    options:{scales:{x:{title:{display:true,text:'Voltage (V)'}},y:{title:{display:true,text:'Power (W)'}}},plugins:{legend:{display:false}}}
+  });
+}
+
+document.getElementById('simulate').addEventListener('click',draw);
+window.addEventListener('load',draw);
+</script>
+</body>
+</html>
